@@ -1,5 +1,5 @@
 /* Cuaderno de Economía II — núcleo de la app (navegación, progreso, quizzes, gráficos interactivos).
-   El contenido de cada unidad vive en u1.js ... u5.js y se registra con App.UNITS.push({...}). */
+   El contenido de cada unidad vive en u1.js ... u8.js; el plan de estudio, en plan.js y se registra con App.UNITS.push({...}). */
 (function () {
   'use strict';
 
@@ -826,6 +826,170 @@
     $('.w-plot', el).appendChild(P.svg);
   };
 
+  /* opciones "k=v;k=v" de data-o → objeto numérico */
+  function optObj(opt) { const o = {}; if (opt && opt.includes('=')) opt.split(';').forEach((kv) => { const [k, v] = kv.split('='); if (k) o[k.trim()] = +v; }); return o; }
+
+  /* ---------- 17. Multiplicador monetario: rondas de creación secundaria ---------- */
+  W.multi = (el) => {
+    const { pl, c } = shell(el, 'Creación secundaria de dinero, ronda por ronda');
+    const sc = slider(c, { label: 'cu (circulante / depósitos)', min: 0, max: 1, step: 0.05, value: 0, fmt: (v) => f(v, 2) }, draw);
+    const sq = slider(c, { label: 'q (encaje / depósitos)', min: 0.1, max: 1, step: 0.05, value: 0.5, fmt: (v) => pct(v, 0) }, draw);
+    const out = outBox(c);
+    function draw() {
+      const cu = sc.get(), q = sq.get(), M0 = 100;
+      const m = (1 + cu) / (cu + q), M1 = m * M0, ratio = (1 - q) / (1 + cu);
+      let X = M0, acc = 0; const accs = [];
+      for (let t = 0; t < 12; t++) { acc += X; accs.push(acc); X *= ratio; }
+      const ymax = Math.max(M1, 120) * 1.15;
+      const P = Plot({ xmin: -0.7, xmax: 11.7, ymin: 0, ymax, xl: 'ronda', yl: 'M1 acumulado' }).axes();
+      accs.forEach((a, t) => P.bar(t, 0.62, a, t === 0 ? 'bar-m' : 'bar-b'));
+      P.hline(M1, 'c-rd'); P.text(11.6, M1, 'M1 = m·M0 = ' + f(M1, 1), 'lbl-r', 'end', 0, -6);
+      P.hline(M0, 'guide'); P.text(-0.5, M0, 'M0 = 100', 'lbl-m', 'start', 0, -4);
+      [0, 2, 4, 6, 8, 10].forEach((t) => P.tickX(t, String(t + 1)));
+      pl.innerHTML = ''; pl.appendChild(P.svg);
+      const D = M1 / (1 + cu);
+      out.innerHTML = `<table><tr><td>Multiplicador m = (1 + cu)/(cu + q)</td><td><b>${f(m, 3)}</b></td></tr><tr><td>Oferta de dinero M1</td><td>${f(M1, 1)}</td></tr><tr><td>Circulante · Depósitos · Reservas</td><td>${f(cu * D, 1)} · ${f(D, 1)} · ${f(q * D, 1)}</td></tr><tr><td>Cada ronda es (1 − q)/(1 + cu) de la anterior</td><td>${f(ratio, 3)}</td></tr></table><p style="margin:8px 0 0">La base sigue en 100: lo demás son <mark>depósitos creados por los préstamos</mark>. Con más encaje o más preferencia por efectivo, las rondas se achican y m baja.</p>`;
+    }
+    draw();
+  };
+
+  /* ---------- 18. Mercado de dinero: teoría cuantitativa ---------- */
+  W.dinero = (el) => {
+    el.innerHTML = `<div class="widget-h"><span>Mercado de dinero: P* = M / (kY)</span></div><div class="row presets" style="margin-bottom:10px"></div><div class="w-grid"><div class="w-plot"></div><div class="ctrls"></div></div>`;
+    const pl = $('.w-plot', el), c = $('.ctrls', el), pre = $('.presets', el);
+    const b0 = { M: 100, Y: 100, k: 0.25 };
+    const sM = slider(c, { label: 'Oferta de dinero Ms', min: 40, max: 220, step: 5, value: 100, fmt: (v) => f(v, 0) }, draw);
+    const sY = slider(c, { label: 'Producto real Y', min: 50, max: 150, step: 5, value: 100, fmt: (v) => f(v, 0) }, draw);
+    const sk = slider(c, { label: 'k (= 1/velocidad)', min: 0.1, max: 0.5, step: 0.01, value: 0.25, fmt: (v) => f(v, 2) }, draw);
+    const out = outBox(c);
+    [['Cae K (Y −20 %)', { Y: 80 }], ['Emisión +25 %', { M: 125 }], ['Cae K y después emisión', { Y: 80, M: 125 }], ['Crece Y +20 %', { Y: 120 }], ['Volver al inicio', {}]].forEach(([n, ch]) => btn(pre, n, () => { const s = Object.assign({}, b0, ch); sM.set(s.M); sY.set(s.Y); sk.set(s.k); draw(); }));
+    function draw() {
+      const M = sM.get(), Y = sY.get(), k = sk.get();
+      const P0 = b0.M / (b0.k * b0.Y), P1 = M / (k * Y);
+      const changed = M !== b0.M || Y !== b0.Y || k !== b0.k;
+      const ymax = Math.max(P0, P1) * 1.6, xmax = 240;
+      const P = Plot({ xmin: 0, xmax, ymin: 0, ymax, xl: 'M (cantidad de dinero)', yl: 'P' }).axes();
+      if (changed) { P.fn((m) => m / (b0.k * b0.Y), 0, xmax, 'c-m'); P.vline(b0.M, 'c-m'); P.dot(b0.M, P0, 'd-m'); }
+      P.fn((m) => m / (k * Y), 0, xmax, 'c-b'); P.text(xmax, Math.min(xmax / (k * Y), ymax), 'Md = kPY', 'lbl-b', 'end', -4, Math.min(xmax / (k * Y), ymax) > ymax * 0.95 ? 16 : -6);
+      P.vline(M, 'c-r'); P.text(M, ymax, 'Ms', 'lbl-r', 'start', 6, 14);
+      P.guide(M, P1); P.dot(M, P1, 'd-b'); P.text(M, P1, 'P* = ' + f(P1, 2), 'lbl-b', 'start', 8, -8);
+      pl.innerHTML = ''; pl.appendChild(P.svg);
+      out.innerHTML = `<table><tr><th></th><th>Inicial</th><th>Ahora</th></tr><tr><td>Ms</td><td>${f(b0.M, 0)}</td><td>${f(M, 0)}</td></tr><tr><td>Y</td><td>${f(b0.Y, 0)}</td><td>${f(Y, 0)}</td></tr><tr><td><b>P* = M/(kY)</b></td><td>${f(P0, 2)}</td><td><b>${f(P1, 2)}</b> ${changed ? `<span class="chip ${P1 > P0 ? 'warn' : 'ok'}">${pct(P1 / P0 - 1, 1)}</span>` : ''}</td></tr></table><p style="margin:8px 0 0">El producto lo fijan los factores reales: <mark>emitir no mueve Y, sólo P</mark>. Si Y cae, la demanda se empina y P sube aunque no se emita.</p>`;
+    }
+    draw();
+  };
+
+  /* ---------- 19. Modelo de Solow ---------- */
+  W.solow = (el, opt) => {
+    el.innerHTML = `<div class="widget-h"><span>Modelo de Solow: de k₀ a k*</span></div><div class="row presets" style="margin-bottom:10px"></div><div class="w-grid"><div class="w-plot"></div><div class="ctrls"></div></div><div class="w-out wo2" style="margin-top:10px"></div>`;
+    const pl = $('.w-plot', el), c = $('.ctrls', el), pre = $('.presets', el), out = $('.wo2', el);
+    const b0 = Object.assign({ s: 0.2, A: 1, a: 0.5, n: 0.05, d: 0.05, k0: 1.5 }, optObj(opt));
+    let ini = Object.assign({}, b0);
+    const ss = slider(c, { label: 'Tasa de ahorro s', min: 0.05, max: 0.8, step: 0.01, value: b0.s, fmt: (v) => f(v, 2) }, draw);
+    const sA = slider(c, { label: 'Productividad A', min: 0.5, max: 2, step: 0.05, value: b0.A, fmt: (v) => f(v, 2) }, draw);
+    const sa = slider(c, { label: 'α', min: 0.2, max: 0.7, step: 0.05, value: b0.a, fmt: (v) => f(v, 2) }, draw);
+    const sn = slider(c, { label: 'Crecimiento de la población n', min: 0, max: 0.1, step: 0.005, value: b0.n, fmt: (v) => pct(v, 1) }, draw);
+    const sd = slider(c, { label: 'Depreciación δ', min: 0.01, max: 0.2, step: 0.01, value: b0.d, fmt: (v) => pct(v, 0) }, draw);
+    const sk = slider(c, { label: 'Capital inicial k₀', min: 0.1, max: 60, step: 0.01, value: b0.k0, fmt: (v) => f(v, 2) }, draw);
+    const cur = () => ({ s: ss.get(), A: sA.get(), a: sa.get(), n: sn.get(), d: sd.get(), k0: sk.get() });
+    const set = (p) => { ss.set(p.s); sA.set(p.A); sa.set(p.a); sn.set(p.n); sd.set(p.d); sk.set(p.k0); };
+    const kst = (p) => Math.pow((p.s * p.A) / (p.n + p.d), 1 / (1 - p.a));
+    [['s↑ (ahorran más)', { s: b0.s + 0.1 }], ['A↑ (mejor tecnología)', { A: b0.A + 0.3 }], ['n↑ (más población)', { n: b0.n + 0.03 }], ['δ↑', { d: b0.d + 0.05 }]].forEach(([n, ch]) => btn(pre, n, () => { ini = Object.assign({}, b0, { k0: kst(b0) }); set(Object.assign({}, b0, ch, { k0: kst(b0) })); draw(); }));
+    btn(pre, 'Volver al inicio', () => { ini = Object.assign({}, b0); set(b0); draw(); });
+    function draw() {
+      const p = cur(), ks = kst(p), y = (k) => p.A * Math.pow(k, p.a);
+      const changedCurves = ['s', 'A', 'a', 'n', 'd'].some((x) => Math.abs(p[x] - ini[x]) > 1e-9);
+      const kmax = Math.max(ks, p.k0, 1) * 1.45, ymax = y(kmax) * 1.08;
+      const P = Plot({ xmin: 0, xmax: kmax, ymin: 0, ymax, xl: 'k (capital per cápita)', yl: 'y, i' }).axes();
+      if (changedCurves) { P.fn((k) => ini.s * ini.A * Math.pow(k, ini.a), 0, kmax, 'c-m c-thin'); P.fn((k) => (ini.n + ini.d) * k, 0, kmax, 'c-m c-thin'); }
+      P.fn(y, 0, kmax, 'c-k'); P.fn((k) => p.s * y(k), 0, kmax, 'c-b'); P.fn((k) => (p.n + p.d) * k, 0, kmax, 'c-r');
+      P.text(kmax, y(kmax), 'y = Ak^α', 'lbl-k', 'end', -4, -6).text(kmax, p.s * y(kmax), 'sAk^α', 'lbl-b', 'end', -4, 14).text(kmax, Math.min((p.n + p.d) * kmax, ymax), '(n+δ)k', 'lbl-r', 'end', -4, -6);
+      P.line(ks, p.s * y(ks), ks, y(ks), 'c-g'); P.text(ks, (p.s * y(ks) + y(ks)) / 2, 'c*', 'lbl-g', 'start', 6, 4);
+      P.dot(ks, p.s * y(ks), 'd-b'); P.tickX(ks, 'k* = ' + f(ks, 2));
+      // transición desde k0 (ley exacta)
+      const path = []; let k = p.k0;
+      for (let t = 0; t <= 60; t++) { path.push(k); k = ((1 - p.d) * k + p.s * y(k)) / (1 + p.n); }
+      path.slice(0, 6).forEach((kt, t) => { P.line(kt, (p.n + p.d) * kt, kt, p.s * y(kt), 'guide'); P.dot(kt, p.s * y(kt), t === 0 ? 'd-r' : 'd-m', 3.5); });
+      if (Math.abs(p.k0 - ks) / ks > 0.04) P.text(p.k0, p.s * y(p.k0), 'k₀', 'lbl-r', 'end', -6, -6);
+      pl.innerHTML = ''; pl.appendChild(P.svg);
+      const rows = [0, 1, 2, 3, 5, 10, 30].map((t) => { const kt = path[t], yt = y(kt), y1 = y(path[t + 1]); return `<tr><td>${t}</td><td>${f(kt, 3)}</td><td>${f(yt, 3)}</td><td>${f((1 - p.s) * yt, 3)}</td><td>${pct((1 + p.n) * (y1 / yt) - 1, 2)}</td></tr>`; }).join('');
+      const ysx = y(ks);
+      out.innerHTML = `<div class="tbl-wrap"><table><tr><th>Estado estacionario</th><th>k*</th><th>y*</th><th>c*</th><th>i* = (n+δ)k*</th></tr><tr><td></td><td><b>${f(ks, 3)}</b></td><td>${f(ysx, 3)}</td><td>${f((1 - p.s) * ysx, 3)}</td><td>${f((p.n + p.d) * ks, 3)}</td></tr></table></div><div class="tbl-wrap" style="margin-top:8px"><table><tr><th>t</th><th>k</th><th>y</th><th>c</th><th>crecimiento de Y</th></tr>${rows}</table></div><p style="margin:8px 0 0">Los puntitos son k₀, k₁, k₂…: la línea punteada mide <b>ahorro − reposición</b> (cuánto sube k). ${p.k0 < ks ? 'Con k₀ &lt; k*, <mark>Y crece más que n</mark> mientras dura la transición.' : p.k0 > ks ? 'Con k₀ &gt; k*, k cae y <mark>Y crece menos que n</mark> en la transición.' : 'Estás en el estado estacionario: Y crece a n.'} Regla de oro: s = α = ${f(p.a, 2)}${p.s > p.a + 1e-9 ? ' (acá se ahorra de más)' : p.s < p.a - 1e-9 ? ' (acá se ahorra menos)' : ''}.</p>`;
+    }
+    draw();
+  };
+
+  /* ---------- 20. Regla de oro ---------- */
+  W.oro = (el) => {
+    const { pl, c } = shell(el, 'Consumo de estado estacionario según la tasa de ahorro');
+    const sa = slider(c, { label: 'α', min: 0.2, max: 0.7, step: 0.05, value: 0.3, fmt: (v) => f(v, 2) }, draw);
+    const ss = slider(c, { label: 'Tasa de ahorro s', min: 0.02, max: 0.95, step: 0.01, value: 0.2, fmt: (v) => f(v, 2) }, draw);
+    const out = outBox(c);
+    function draw() {
+      const a = sa.get(), s = ss.get(), A = 1, nd = 0.1;
+      const cs = (x) => (1 - x) * A * Math.pow((x * A) / nd, a / (1 - a));
+      const cg = cs(a), ymax = cg * 1.2;
+      const P = Plot({ xmin: 0, xmax: 1, ymin: 0, ymax, xl: 's', yl: 'c*' }).axes();
+      P.fn(cs, 0.001, 0.999, 'c-b');
+      P.guide(a, cg, 'guide'); P.dot(a, cg, 'd-g'); P.text(a, cg, 'regla de oro: s = α', 'lbl-g', 'middle', 0, -10);
+      P.dot(s, cs(s), 'd-r'); P.text(s, cs(s), 'tu s', 'lbl-r', s > 0.8 ? 'end' : 'start', s > 0.8 ? -8 : 8, 14);
+      [0, 0.25, 0.5, 0.75, 1].forEach((x) => P.tickX(x, f(x, 2)));
+      pl.innerHTML = ''; pl.appendChild(P.svg);
+      out.innerHTML = `<table><tr><td>c* con tu s</td><td>${f(cs(s), 3)}</td></tr><tr><td>c* máximo (s = α)</td><td><b>${f(cg, 3)}</b></td></tr></table><p style="margin:8px 0 0">${s > a + 0.005 ? 'Ahorrás <b>de más</b>: bajar s sube el consumo hoy y en el largo plazo.' : s < a - 0.005 ? 'Ahorrás <b>poco</b>: subir s sube c* a largo plazo (pero cuesta consumo hoy).' : 'Estás en la regla de oro.'} (A = 1, n + δ = 0,1.)</p>`;
+    }
+    draw();
+  };
+
+  /* ---------- 21. Dinámica del desempleo ---------- */
+  W.desemp = (el, opt) => {
+    const o = Object.assign({ s: 0.01, p: 0.15, u: 0.1 }, optObj(opt));
+    const { pl, c } = shell(el, 'Desempleo: U(t+1) = σ + (1 − σ − φ)·U(t)');
+    const ss = slider(c, { label: 'σ destrucción de empleo', min: 0.005, max: 0.1, step: 0.005, value: o.s, fmt: (v) => pct(v, 1) }, draw);
+    const sp = slider(c, { label: 'φ creación de empleo', min: 0.05, max: 0.6, step: 0.01, value: o.p, fmt: (v) => pct(v, 0) }, draw);
+    const su = slider(c, { label: 'Desempleo inicial U₀', min: 0, max: 0.4, step: 0.01, value: o.u, fmt: (v) => pct(v, 0) }, draw);
+    const out = outBox(c);
+    function draw() {
+      const s = ss.get(), p = sp.get(), u0 = su.get(), Us = s / (s + p);
+      const top = Math.max(u0, Us, 0.05) * 1.25;
+      const P = Plot({ w: 400, h: 340, xmin: 0, xmax: top, ymin: 0, ymax: top, xl: 'U(t)', yl: 'U(t+1)' }).axes();
+      P.line(0, 0, top, top, 'c-m'); P.text(top, top, '45°', 'lbl-m', 'end', -4, 14);
+      P.fn((u) => s + (1 - s - p) * u, 0, top, 'c-b');
+      const pts = [[u0, 0]]; let u = u0;
+      for (let t = 0; t < 12; t++) { const u1 = s + (1 - s - p) * u; pts.push([u, u1], [u1, u1]); u = u1; }
+      P.pts(pts, 'c-r c-thin'); P.dot(u0, 0, 'd-r'); P.dot(Us, Us, 'd-g');
+      P.tickX(Us, 'U* = ' + pct(Us, 1)); P.tickY(s, 'σ');
+      pl.innerHTML = ''; pl.appendChild(P.svg);
+      const path = []; u = u0; for (let t = 0; t < 6; t++) { path.push(pct(u, 1)); u = s + (1 - s - p) * u; }
+      out.innerHTML = `<table><tr><td>Tasa natural U* = σ/(σ + φ)</td><td><b>${pct(Us, 2)}</b></td></tr><tr><td>Pendiente 1 − σ − φ</td><td>${f(1 - s - p, 3)}</td></tr><tr><td>Duración media del desempleo 1/φ</td><td>${f(1 / p, 1)} períodos</td></tr><tr><td>U₀ … U₅</td><td>${path.join(' → ')}</td></tr></table><p style="margin:8px 0 0">La escalera roja es la convergencia: subís a la recta azul y vas horizontal hasta la de 45°. Como la pendiente es menor que 1, <mark>siempre termina en U*</mark>.</p>`;
+    }
+    draw();
+  };
+
+  /* ---------- 22. Salario mínimo y desempleo ---------- */
+  W.salmin = (el, opt) => {
+    const o = Object.assign({ A: 1, a: 0.5, K: 100, L: 100, w: 1 }, optObj(opt));
+    const { pl, c } = shell(el, 'Salario mínimo con oferta de trabajo inelástica');
+    const sw = slider(c, { label: 'Salario mínimo real w̲/P (0 = sin mínimo)', min: 0, max: Math.max(2, o.w * 1.5), step: 0.05, value: o.w, fmt: (v) => (v ? f(v, 2) : 'sin mínimo') }, draw);
+    const sA = slider(c, { label: 'Productividad A', min: 0.5, max: 2.5, step: 0.05, value: o.A, fmt: (v) => f(v, 2) }, draw);
+    const sK = slider(c, { label: 'Capital K', min: 25, max: 400, step: 5, value: o.K, fmt: (v) => f(v, 0) }, draw);
+    const out = outBox(c);
+    function draw() {
+      const w = sw.get(), A = sA.get(), K = sK.get(), a = o.a, Ls = o.L;
+      const pml = (L) => (1 - a) * A * Math.pow(K / L, a), Nd = (x) => K * Math.pow(((1 - a) * A) / x, 1 / a);
+      const weq = pml(Ls), bind = w > weq, N = bind ? Nd(w) : Ls, Lmax = Ls * 1.6, ymax = Math.max(weq, w) * 1.8;
+      const P = Plot({ xmin: 0, xmax: Lmax, ymin: 0, ymax, xl: 'N', yl: 'w/P' }).axes();
+      P.fn(pml, Lmax * 0.02, Lmax, 'c-b'); P.text(Lmax, pml(Lmax), 'Ld = PML', 'lbl-b', 'end', -4, -8);
+      P.vline(Ls, 'c-k'); P.text(Ls, ymax, 'Ls', 'lbl-k', 'start', 6, 14);
+      P.dot(Ls, weq, 'd-m'); P.text(Ls, weq, 'equilibrio', 'lbl-m', 'start', 8, 14);
+      if (w > 0) { P.hline(w, 'c-r'); P.text(Lmax, w, 'mínimo', 'lbl-r', 'end', -4, -6); }
+      if (bind) { P.line(N, w, Ls, w, 'c-rd'); P.dot(N, w, 'd-r'); P.text((N + Ls) / 2, w, 'desempleo', 'lbl-r', 'middle', 0, 18); P.tickX(N, 'N = ' + f(N, 0)); }
+      pl.innerHTML = ''; pl.appendChild(P.svg);
+      const Y = (n) => A * Math.pow(K, a) * Math.pow(n, 1 - a);
+      out.innerHTML = `<table><tr><td>Salario real de equilibrio</td><td>${f(weq, 3)}</td></tr><tr><td>Empleo</td><td><b>${f(N, 1)}</b> de ${f(Ls, 0)}</td></tr><tr><td>Desempleo</td><td>${f(Ls - N, 1)} (${pct((Ls - N) / Ls, 1)})</td></tr><tr><td>Producto Y</td><td>${f(Y(N), 1)}${bind ? ` (sin mínimo: ${f(Y(Ls), 1)})` : ''}</td></tr></table><p style="margin:8px 0 0">${bind ? 'El mínimo está <b>por encima</b> del equilibrio: la firma contrata hasta PML = w/P y <mark>sobra gente que quiere trabajar</mark>.' : 'El mínimo está por debajo del equilibrio: <b>no es efectivo</b>, hay pleno empleo.'}</p>`;
+    }
+    draw();
+  };
+
   function mountWidgets(root) {
     $$('[data-w]', root).forEach((el) => {
       if (el.dataset.mounted) return;
@@ -921,7 +1085,7 @@
 
   function sideNav(active) {
     const s = $('#side');
-    let h = `<button type="button" class="tb-btn side-close" id="sideClose">Cerrar menú</button><nav class="nav-top" aria-label="General"><a href="#inicio" class="${active === 'inicio' ? 'on' : ''}">Inicio y plan de estudio</a><a href="#feed" class="${/^feed/.test(active) ? 'on' : ''}">Aprender scrolleando</a><a href="#formulas" class="${active === 'formulas' ? 'on' : ''}">Hoja de fórmulas</a><a href="#simulacro" class="${active === 'simulacro' ? 'on' : ''}">Simulacro de examen</a></nav>`;
+    let h = `<button type="button" class="tb-btn side-close" id="sideClose">Cerrar menú</button><nav class="nav-top" aria-label="General"><a href="#plan" class="${active === 'plan' ? 'on' : ''}"><b>Plan maestro de 7 días</b></a><a href="#finales" class="${active === 'finales' ? 'on' : ''}"><b>Finales anteriores</b></a><a href="#inicio" class="${active === 'inicio' ? 'on' : ''}">Inicio</a><a href="#feed" class="${/^feed/.test(active) ? 'on' : ''}">Aprender scrolleando</a><a href="#formulas" class="${active === 'formulas' ? 'on' : ''}">Hoja de fórmulas</a><a href="#simulacro" class="${active === 'simulacro' ? 'on' : ''}">Simulacro de examen</a></nav>`;
     App.UNITS.forEach((u) => {
       const p = unitProgress(u);
       h += `<div class="nav-unit"><a class="nav-unit-h" href="#u${u.n}"><span class="n">U${u.n}</span>${u.title}</a><div class="nav-links">
@@ -937,8 +1101,9 @@
   function viewHome() {
     const last = Store.d.last && Store.d.last !== 'inicio' ? Store.d.last : '';
     let h = `<div class="home-hero"><span class="eyebrow">Universidad Torcuato Di Tella · Economía II</span><h1>Economía II</h1>
-      <p>Toda la teoría de los capítulos 1 a 6, con gráficos que podés mover, preguntas rápidas y cada ejercicio de los TP explicado como lo resuelve el profe. Después, 5 variantes de cada ejercicio para hacer en papel.</p>
-      <div class="row" style="margin-top:16px"><a class="btn primary" href="#feed">Aprender scrolleando</a>${last && !/^feed/.test(last) ? `<a class="btn" href="#${last}">Seguir donde quedé</a>` : `<a class="btn" href="#u1-l1">Empezar por la Unidad 1</a>`}<a class="btn" href="#simulacro">Hacer un simulacro</a></div></div>
+      <p>Toda la teoría de los capítulos 1 a 7, 10 y 11, con gráficos que podés mover, preguntas rápidas y cada ejercicio de los TP explicado como lo resuelve el profe. Después, 5 variantes de cada ejercicio para hacer en papel.</p>
+      <div class="row" style="margin-top:16px"><a class="btn primary" href="#plan">Plan de 7 días</a><a class="btn" href="#feed">Aprender scrolleando</a>${last && !/^feed/.test(last) ? `<a class="btn" href="#${last}">Seguir donde quedé</a>` : `<a class="btn" href="#u1-l1">Empezar por la Unidad 1</a>`}<a class="btn" href="#simulacro">Hacer un simulacro</a></div></div>
+${App.planToday ? App.planToday() : ''}
       <div class="sec-h"><h2>Cómo estudiar con esta web</h2></div>
       <div class="steps">
         <div class="step"><h4>Teoría en tarjetas</h4><p>Una idea por tarjeta. Mové los gráficos y contestá la pregunta del final antes de pasar.</p></div>
@@ -947,12 +1112,12 @@
         <div class="step"><h4>Variantes en papel</h4><p>Resolvé las 5 variantes en hoja. Recién después mirá la solución y marcá si te salió.</p></div>
       </div>
       <div class="note"><span class="lbl">si te desconcentrás</span>Prendé el timer de arriba (25 minutos de foco, 5 de pausa). Hacé una lección entera por bloque y no más: el progreso queda guardado en este navegador.</div>
-      <div class="sec-h"><h2>Unidades</h2><span class="eyebrow">Capítulos 1 a 6 · TP 1 a 8</span></div><div class="units">`;
+      <div class="sec-h"><h2>Unidades</h2><span class="eyebrow">Capítulos 1 a 7, 10 y 11 · TP 1 a 11</span></div><div class="units">`;
     App.UNITS.forEach((u) => {
       const p = unitProgress(u);
       h += `<a class="unit-card" href="#u${u.n}"><div class="top"><span class="big">${u.n}</span><span class="chip">${u.caps}</span></div><h3>${u.title}</h3><p>${u.blurb}</p><div class="bar" aria-hidden="true"><i style="width:${p.pct * 100}%"></i></div><div class="bar-lbl"><span>${p.ld}/${p.L} lecciones · ${p.ed}/${p.E} ejercicios</span><span>${Math.round(p.pct * 100)} %</span></div></a>`;
     });
-    h += `</div><p class="foot">Hecho a partir de los apuntes de la cátedra (capítulos 1–6) y las soluciones de los TP. El TP 8 no tiene solución publicada: está resuelto con el método del capítulo 6.</p>`;
+    h += `</div><p class="foot">Hecho a partir de los apuntes de la cátedra (capítulos 1–7, 10 y 11) y las soluciones de los TP 1 a 10. El TP 11 no tiene solución publicada: está resuelto con el método del capítulo 7.</p>`;
     main().innerHTML = h;
   }
 
@@ -1129,6 +1294,246 @@
     runQuiz($('#qz'), shuffle(Math.random, pool).slice(0, 15));
   }
 
+  /* ============================== finales anteriores (datos en finales.js) ============================== */
+  const LET = 'abcdefgh';
+  const FIN_QUOTA = { 1: 1, 2: 2, 3: 2, 4: 2, 5: 2, 6: 3, 7: 1, 8: 2 }; // proporcional a lo que aparece en los finales
+  const FIN_META = 39; // 64 % de 60 = 38,4: hacen falta 39 puntos
+  function finStore() { const f = (Store.d.fin = Store.d.fin || {}); f.ex = f.ex || {}; f.u = f.u || {}; f.seen = f.seen || {}; f.hist = f.hist || []; return f; }
+  function finBest() { const h = finStore().hist.filter((x) => x.n === 15); return h.length ? Math.max(...h.map((x) => x.pts)) : null; }
+  function finPick() {
+    const F = App.FINALES, f = finStore(), out = [];
+    Object.keys(FIN_QUOTA).forEach((u) => {
+      const pool = shuffle(Math.random, F.Q.filter((x) => x.u === +u)).sort((a, b) => (f.seen[a.id] || 0) - (f.seen[b.id] || 0));
+      out.push(...pool.slice(0, FIN_QUOTA[u]));
+    });
+    return shuffle(Math.random, out);
+  }
+  const finExName = (id) => { const e = App.FINALES.EXAMS.find((x) => x.id === id); return e ? 'Final ' + e.t : id; };
+  const finSrc = (x) => `${finExName(x.ex)} · pregunta ${x.n}`;
+  const finAsQuiz = (x) => ({ u: x.u, q: `<span class="fin-src">${finSrc(x)}</span>${x.q}`, o: x.o.map((o, k) => `<b>${LET[k]})</b> ${o}`), a: x.a, why: x.why + (x.of ? ' <span class="chip">clave oficial</span>' : '') });
+
+  function finExam(host, qs, meta) {
+    const ans = qs.map(() => null), t0 = Date.now(), dur = meta.mins * 60000;
+    let i = 0, timer = null;
+    const fmt = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+    function clock() {
+      const c = $('#fxc', host);
+      if (!c || !host.isConnected) { clearInterval(timer); return; }
+      const left = dur - (Date.now() - t0);
+      c.textContent = left > 0 ? 'Quedan ' + fmt(left) : 'Se terminó el tiempo';
+      c.classList.toggle('late', left <= 0);
+    }
+    function draw() {
+      const x = qs[i], nAns = ans.filter((a) => a != null).length;
+      host.innerHTML = `<div class="fx-top"><span class="fx-clock num" id="fxc"></span><span class="chip">${nAns}/${qs.length} respondidas</span><button type="button" class="btn small" id="fxEnd">Entregar</button></div>
+        <div class="fx-sheet" aria-label="Hoja de respuestas">${qs.map((_, j) => `<button type="button" data-j="${j}" class="${j === i ? 'cur' : ''} ${ans[j] == null ? '' : 'on'}" aria-label="Pregunta ${j + 1}">${j + 1}<small>${ans[j] == null ? '·' : LET[ans[j]]}</small></button>`).join('')}</div>
+        <article class="card main-col fx-q"><span class="eyebrow">Pregunta ${i + 1} de ${qs.length}</span><div class="q">${x.q}</div>
+        <div class="opts">${x.o.map((o, k) => `<button type="button" class="opt fx-o ${ans[i] === k ? 'sel' : ''}" data-k="${k}" aria-pressed="${ans[i] === k}"><b>${LET[k]})</b> ${o}</button>`).join('')}</div>
+        <div class="lesson-nav fx-nav"><button type="button" class="btn" id="fxPrev" ${i === 0 ? 'disabled' : ''}>Anterior</button><button type="button" class="btn ghost" id="fxBlank" ${ans[i] == null ? 'disabled' : ''}>Dejar en blanco</button><button type="button" class="btn primary" id="fxNext">${i === qs.length - 1 ? 'Entregar' : 'Siguiente'}</button></div></article>`;
+      renderMath(host);
+      $$('.fx-o', host).forEach((b) => b.addEventListener('click', () => { ans[i] = +b.dataset.k; draw(); }));
+      $$('.fx-sheet button', host).forEach((b) => b.addEventListener('click', () => { i = +b.dataset.j; draw(); }));
+      $('#fxPrev', host).addEventListener('click', () => { i--; draw(); });
+      $('#fxBlank', host).addEventListener('click', () => { ans[i] = null; draw(); });
+      $('#fxNext', host).addEventListener('click', () => { if (i < qs.length - 1) { i++; draw(); scrollTop(); } else end(); });
+      $('#fxEnd', host).addEventListener('click', end);
+      clock();
+    }
+    function end() {
+      clearInterval(timer);
+      const f = finStore(); let ok = 0, bad = 0;
+      const byU = {};
+      qs.forEach((x, j) => {
+        f.seen[x.id] = (f.seen[x.id] || 0) + 1;
+        const b = (byU[x.u] = byU[x.u] || { ok: 0, n: 0 }); b.n++;
+        if (ans[j] === x.a) { ok++; b.ok++; } else if (ans[j] != null) bad++;
+      });
+      const blank = qs.length - ok - bad, pts = 4 * ok - bad, max = 4 * qs.length, mins = Math.round((Date.now() - t0) / 60000);
+      f.hist.push({ d: isoDay(new Date()), id: meta.id, pts, n: qs.length });
+      f.ex[meta.id] = Math.max(f.ex[meta.id] == null ? -99 : f.ex[meta.id], pts);
+      Store.save();
+      const goal = Math.ceil(max * 0.64), reach = pts >= goal;
+      const wrong = qs.filter((x, j) => ans[j] !== x.a);
+      let h = `<article class="card main-col fx-res"><span class="eyebrow">${meta.title} · ${mins} min</span>
+        <div class="fx-score"><span class="score num">${pts}</span><span>de ${max} puntos · ${Math.round(Math.max(0, pts) / max * 100)} %</span></div>
+        <div class="pm-bar" role="img" aria-label="${pts} de ${max}, meta ${goal}"><i style="width:${Math.max(0, pts) / max * 100}%"></i><b style="left:64%"><span>64 % = ${goal}</span></b></div>
+        <p><b>${ok}</b> bien (+${4 * ok}) · <b>${bad}</b> mal (−${bad}) · <b>${blank}</b> en blanco. ${reach ? 'Llegaste al 64 %.' : `Te faltaron ${goal - pts} puntos para el 64 %: son ${Math.ceil((goal - pts) / 4)} pregunta${Math.ceil((goal - pts) / 4) > 1 ? 's' : ''} más bien.`}</p>
+        <div class="fx-units">${Object.keys(byU).sort().map((u) => `<a class="pm-u ${byU[u].ok === byU[u].n ? 'ok' : byU[u].ok === 0 ? 'low' : ''}" href="#fin-u${u}"><span>U${u}</span><em>${byU[u].ok}/${byU[u].n}</em></a>`).join('')}</div>
+        <div class="row" style="margin-top:12px">${wrong.length ? '<button type="button" class="btn primary" id="fxRw">Practicar las que fallé o dejé en blanco</button>' : ''}<a class="btn" href="#finales">Volver a Finales</a></div></article>
+        <div class="sec-h"><h2>Corrección</h2><span class="eyebrow">leé la explicación de cada una, también de las que acertaste</span></div><div class="fx-review main-col">`;
+      qs.forEach((x, j) => {
+        const st = ans[j] === x.a ? 'ok' : ans[j] == null ? 'blank' : 'no';
+        h += `<details class="fx-rv ${st}" ${st === 'ok' ? '' : 'open'}><summary><span class="num">${j + 1}</span><span class="fx-rv-t">${st === 'ok' ? 'Bien' : st === 'blank' ? 'En blanco' : 'Mal'} · tu respuesta: ${ans[j] == null ? '—' : LET[ans[j]]} · correcta: ${LET[x.a]}</span><span class="chip">U${x.u}</span></summary>
+          <div class="fx-rv-b"><span class="fin-src">${finSrc(x)}${x.of ? ' · clave oficial' : ''}</span><div class="q">${x.q}</div><ol type="a" class="fx-ol">${x.o.map((o, k) => `<li class="${k === x.a ? 'right' : k === ans[j] ? 'wrong' : ''}">${o}</li>`).join('')}</ol><p class="why">${x.why}</p></div></details>`;
+      });
+      h += '</div>';
+      host.innerHTML = h;
+      renderMath(host);
+      const rw = $('#fxRw', host);
+      if (rw) rw.addEventListener('click', () => { host.innerHTML = ''; runQuiz(host, wrong.map(finAsQuiz), { after: '<a class="btn" href="#finales">Volver a Finales</a>' }); scrollTop(); });
+      scrollTop();
+    }
+    draw();
+    timer = setInterval(clock, 1000);
+  }
+
+  function viewFinalRun(id) {
+    const F = App.FINALES; if (!F) return viewHome();
+    const ex = F.EXAMS.find((e) => e.id === id);
+    const sim = id === 'sim';
+    if (!sim && !ex) return viewFinales();
+    const qs = sim ? finPick() : ex.qs;
+    const mins = sim ? 120 : Math.round(120 * qs.length / 15);
+    const title = sim ? 'Simulacro de final' : 'Final ' + ex.t;
+    main().innerHTML = `<div class="page-h"><span class="eyebrow">${sim ? '15 preguntas de finales reales, mezcladas como en el examen' : `${ex.fecha} · ${qs.length} preguntas · ${ex.clave.toLowerCase()}`}</span><h1>${title}</h1>
+      <p>Modo examen: no ves si acertaste hasta entregar. Correcta +4, incorrecta −1, en blanco 0. Tenés ${Math.floor(mins / 60) ? Math.floor(mins / 60) + ' h ' : ''}${mins % 60 ? (mins % 60) + ' min' : ''} (podés seguir después, pero el reloj te avisa). Usá papel y calculadora como en el final.</p>
+      <div class="row"><button type="button" class="btn primary" id="fxGo">Empezar</button><a class="btn" href="#finales">Volver</a></div></div><div id="fx"></div>`;
+    $('#fxGo').addEventListener('click', () => { $('.page-h .row').remove(); finExam($('#fx'), qs, { id, title, mins }); });
+  }
+
+  function viewFinTema(n) {
+    const F = App.FINALES, u = unitById(n); if (!F || !u) return viewFinales();
+    const f = finStore(), qs = F.Q.filter((x) => x.u === n);
+    main().innerHTML = `<div class="page-h"><span class="eyebrow">Preguntas de finales · Unidad ${n}</span><h1>${u.title}</h1><p>${qs.length} preguntas de finales reales de este tema, con la explicación al responder.${f.u[n] != null ? ` Tu mejor resultado: <b>${Math.round(f.u[n] * 100)} %</b>.` : ''} Antes de elegir, decí en voz alta por qué descartás cada opción.</p></div><div id="qz"></div>`;
+    runQuiz($('#qz'), shuffle(Math.random, qs).map(finAsQuiz), { onEnd: (sc) => { f.u[n] = Math.max(f.u[n] || 0, sc); Store.save(); }, after: `<a class="btn" href="#finales">Volver a Finales</a><a class="btn" href="#u${n}">Teoría de la unidad ${n}</a>` });
+  }
+
+  function viewDev() {
+    const F = App.FINALES; if (!F) return viewHome();
+    let h = `<div class="page-h"><span class="eyebrow">Formato del final de julio 2025</span><h1>Ejercicios a desarrollar</h1><p>En julio de 2025 el final no fue de opción múltiple: fueron 4 ejercicios de 25 puntos (verdadero/falso/incierto justificado, economía abierta con gobierno, dinero y Solow). Hacelos en papel con reloj (30 minutos cada uno) y después abrí la resolución paso a paso.</p></div><div class="main-col">`;
+    F.D.forEach((d) => {
+      h += `<article class="card dev-card" id="${d.id}"><span class="eyebrow">${d.src}</span><h2>${d.t}</h2><div class="prose">${d.consigna}</div><div class="dev-steps">${d.pasos.map((p, k) => `<details class="fold"><summary>Paso ${k + 1}: ${p.t}</summary><div class="fold-b prose">${p.b}</div></details>`).join('')}</div></article>`;
+    });
+    h += '</div>';
+    main().innerHTML = h;
+    renderMath(main());
+  }
+
+  function viewFinales() {
+    const F = App.FINALES; if (!F) return viewHome();
+    const f = finStore(), best = finBest();
+    const cnt = {}; F.Q.forEach((x) => { cnt[x.u] = (cnt[x.u] || 0) + 1; });
+    const tot = F.Q.length, mx = Math.max(...Object.values(cnt));
+    const last = f.hist.slice(-5).reverse();
+    let h = `<div class="page-h"><span class="eyebrow">${F.EXAMS.length} finales · ${tot} preguntas resueltas</span><h1>Finales anteriores</h1><p>Todos los finales que subiste, resueltos y explicados. Los de diciembre de 2014 a 2023 tienen el mismo formato. Practicalos en modo examen: es lo que más se parece al viernes.</p></div>
+      <div class="fin-grid main-col">
+        <article class="card"><span class="eyebrow">Cómo es el final</span><ul class="fin-facts"><li><b>15 preguntas</b> de opción múltiple (5 opciones) en <b>2 horas</b>: unos 8 minutos por pregunta.</li><li>Correcta <b>+4</b>, incorrecta <b>−1</b>, en blanco <b>0</b>. Total: 60 puntos.</li><li>Se responde en una planilla con lapicera. Se permite calculadora.</li><li><b>Ojo:</b> en julio de 2025 fue <a href="#desarrollo">a desarrollar</a> (4 ejercicios de 25 puntos). Todos los de diciembre fueron de opción múltiple, pero practicá también justificar.</li></ul></article>
+        <article class="card"><span class="eyebrow">Para llegar al 64 %</span><p class="fin-big num">39 de 60</p><ul class="fin-facts"><li><b>10 bien</b> y como mucho 1 mal (el resto en blanco).</li><li><b>11 bien</b> y hasta 4 mal.</li><li><b>12 bien</b> y no importa el resto.</li></ul><p class="pm-note"><b>¿Arriesgar?</b> Respondiendo al azar entre 5 opciones ganás 0 en promedio. Si descartás 1 opción ganás +0,25 por pregunta; si descartás 2, +0,67. <b>Si podés descartar aunque sea una, respondé.</b> Dejá en blanco sólo lo que no entendés para nada.</p></article>
+      </div>
+      <div class="sec-h"><h2>Practicar</h2></div>
+      <div class="fin-acts main-col">
+        <a class="card fin-act primary" href="#final-sim"><span class="eyebrow">El más parecido al examen</span><h3>Simulacro de final</h3><p>15 preguntas reales mezcladas con el peso que tiene cada tema en los finales, reloj de 2 horas y puntaje +4/−1. Prioriza preguntas que todavía no viste.</p><span class="chip blue">${best == null ? 'todavía no hiciste ninguno' : `tu mejor: ${best}/60`}</span></a>
+        <a class="card fin-act" href="#desarrollo"><span class="eyebrow">Formato julio 2025</span><h3>Ejercicios a desarrollar</h3><p>Economía abierta con gobierno, dinero y Solow, más cómo justificar un verdadero/falso/incierto.</p></a>
+      </div>
+      <div class="sec-h"><h2>Por tema</h2><span class="eyebrow">cuántas preguntas de cada unidad hay en los finales</span></div>
+      <div class="fin-topics main-col">${App.UNITS.map((u) => `<a class="fin-topic" href="#fin-u${u.n}"><span class="ft-n">U${u.n}</span><span class="ft-t">${u.title}</span><span class="ft-bar"><i style="width:${(cnt[u.n] || 0) / mx * 100}%"></i></span><span class="ft-c num">${cnt[u.n] || 0} · ${Math.round((cnt[u.n] || 0) / tot * 100)} %</span><span class="ft-b num">${f.u[u.n] != null ? Math.round(f.u[u.n] * 100) + ' %' : '—'}</span></a>`).join('')}</div>
+      <p class="pm-note main-col" style="margin-top:6px">La última columna es tu mejor resultado practicando ese tema. Dinero (U6) y política fiscal (U4) son las que más aparecen: más de un tercio de las preguntas.</p>
+      <div class="sec-h"><h2>Finales completos</h2><span class="eyebrow">en el orden original, en modo examen</span></div>
+      <div class="fin-exams main-col">${F.EXAMS.filter((e) => !e.dev).map((e) => `<a class="fin-ex" href="#final-${e.id}"><b>${e.t}</b><span>${e.qs.length} preguntas · ${e.clave}</span><span class="chip ${f.ex[e.id] != null ? 'blue' : ''}">${f.ex[e.id] != null ? `mejor: ${f.ex[e.id]}/${4 * e.qs.length}` : 'sin hacer'}</span></a>`).join('')}</div>
+      <p class="pm-note main-col" style="margin-top:6px">Algunas preguntas no se pudieron recuperar de los PDF (gráficos o texto ilegible) y no están. Las de «resuelto con la teoría» no tienen clave oficial: si en clase te dieron otra respuesta, confiá en la de clase.</p>`;
+    if (last.length) h += `<div class="sec-h"><h2>Tus últimos intentos</h2></div><div class="fin-hist main-col">${last.map((x) => `<span class="chip ${x.n === 15 && x.pts >= FIN_META ? 'ok' : ''}">${x.d.slice(8, 10)}/${x.d.slice(5, 7)} · ${x.id === 'sim' ? 'Simulacro' : finExName(x.id)} · ${x.pts}/${4 * x.n}</span>`).join('')}</div>`;
+    h += `<p class="main-col" style="margin-top:18px"><a class="btn" href="#simulacro">Repaso rápido con las preguntas de la web</a></p>`;
+    main().innerHTML = h;
+  }
+
+  /* ============================== plan maestro (datos en plan.js) ============================== */
+  const isoDay = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function planDayIndex() {
+    const PL = App.PLAN, t = isoDay(new Date());
+    const i = PL.days.findIndex((d) => d.date === t);
+    if (i >= 0) return i;
+    return t < PL.days[0].date ? 0 : PL.days.length - 1;
+  }
+  function daysToExam() { const [y, m, d] = App.PLAN.examen.split('-').map(Number); const ex = new Date(y, m - 1, d), now = new Date(); now.setHours(0, 0, 0, 0); return Math.round((ex - now) / 86400000); }
+  function hashAuto(h) {
+    let m;
+    if ((m = h.match(/^u(\d+)-l(\d+)$/))) { const u = unitById(+m[1]), l = u && u.lessons[+m[2] - 1]; return l ? !!Store.d.lessons[l.id] : null; }
+    if ((m = h.match(/^u(\d+)-quiz$/))) return (Store.d.quiz['u' + m[1]] || 0) >= 0.7;
+    if (exById(h)) return Object.keys(Store.d.ex).some((k) => k.startsWith(h + ':') && Store.d.ex[k] === 'ok');
+    if ((m = h.match(/^fin-u(\d+)$/))) return (finStore().u[m[1]] || 0) >= 0.6;
+    if ((m = h.match(/^final-(\w+)$/))) return finStore().hist.some((x) => x.id === m[1]);
+    return null;
+  }
+  function hashLabel(h) {
+    let m;
+    if ((m = h.match(/^u(\d+)-l(\d+)$/))) { const u = unitById(+m[1]), l = u && u.lessons[+m[2] - 1]; return `${m[1]}.${m[2]} ${l ? l.t : ''}`; }
+    if ((m = h.match(/^u(\d+)-quiz$/))) return 'Practicar U' + m[1];
+    if ((m = h.match(/^u(\d+)-tps$/))) return 'TPs de la U' + m[1];
+    if ((m = h.match(/^feed-u(\d+)$/))) return 'Scroll U' + m[1];
+    if (exById(h)) { const { e } = exById(h); return `${e.tp} · Ej. ${e.num}`; }
+    if ((m = h.match(/^fin-u(\d+)$/))) return 'Finales U' + m[1];
+    if (h === 'final-sim') return 'Simulacro de final';
+    if ((m = h.match(/^final-(\w+)$/))) return finExName(m[1]);
+    return { simulacro: 'Simulacro', formulas: 'Hoja de fórmulas', feed: 'Scroll', plan: 'Plan', finales: 'Finales', desarrollo: 'Ejercicios a desarrollar' }[h] || h;
+  }
+  function taskDone(t) {
+    if (Store.d.plan && Store.d.plan[t.id]) return true;
+    if (t.manual) return false;
+    const a = (t.h || []).map(hashAuto);
+    return a.length > 0 && a.every((x) => x === true);
+  }
+  function dayProg(d) { const ts = d.blocks.flatMap((b) => b.tasks); const imp = ts.filter((t) => t.imp); return { done: ts.filter(taskDone).length, tot: ts.length, idone: imp.filter(taskDone).length, itot: imp.length }; }
+  function unitReady(u) {
+    const p = unitProgress(u), L = p.L ? p.ld / p.L : 0, Qz = Store.d.quiz[u.id] || 0, E = p.E ? p.ed / p.E : 0;
+    if (!App.FINALES) return 0.25 * L + 0.25 * Qz + 0.5 * E;
+    return 0.2 * L + 0.2 * Qz + 0.3 * E + 0.3 * Math.min(1, (finStore().u[u.n] || 0) / 0.8);
+  }
+  function readiness() {
+    const W = App.PLAN.pesos || {}; let s = 0, w = 0;
+    App.UNITS.forEach((u) => { const k = W[u.n] || 1; s += k * unitReady(u); w += k; });
+    return w ? s / w : 0;
+  }
+  App.planToday = function () {
+    if (!App.PLAN) return '';
+    const i = planDayIndex(), d = App.PLAN.days[i], p = dayProg(d), r = readiness(), dl = daysToExam();
+    return `<a class="plan-today" href="#plan"><div><span class="eyebrow">${dl > 0 ? `Faltan ${dl} día${dl > 1 ? 's' : ''} para el examen` : dl === 0 ? 'Hoy es el examen' : 'Plan de 7 días'} · ${d.dia}</span><h3>Hoy: ${d.titulo}</h3><p>${p.idone}/${p.itot} tareas clave hechas · preparación estimada ${Math.round(r * 100)} % (meta ${Math.round(App.PLAN.meta * 100)} %)</p></div><span class="btn primary">Ver el plan de hoy</span></a>`;
+  };
+
+  function viewPlan() {
+    const PL = App.PLAN;
+    if (!PL) return viewHome();
+    Store.d.plan = Store.d.plan || {};
+    const cur = planDayIndex(), dl = daysToExam(), r = readiness(), meta = PL.meta;
+    const anyDone = Object.keys(Store.d.plan).length > 0;
+    const units = App.UNITS.map((u) => ({ u, r: unitReady(u) })).sort((a, b) => a.r - b.r);
+    let h = `<div class="page-h"><span class="eyebrow">${dl > 0 ? `Examen: ${PL.examenTxt} · faltan ${dl} día${dl > 1 ? 's' : ''}` : dl === 0 ? 'Hoy es el examen: ' + PL.examenTxt : 'Examen: ' + PL.examenTxt}</span><h1>Plan maestro: todo Eco II en 7 días</h1><p>${PL.intro}</p></div>
+      <div class="plan-meter card main-col"><div class="pm-top"><span class="eyebrow">Termómetro de preparación</span><span class="pm-num num">${Math.round(r * 100)} %</span></div>
+      <div class="pm-bar" role="img" aria-label="Preparación estimada ${Math.round(r * 100)} por ciento, meta ${Math.round(meta * 100)} por ciento"><i style="width:${Math.min(100, r * 100)}%"></i><b style="left:${meta * 100}%"><span>meta ${Math.round(meta * 100)} %</span></b></div>
+      <p class="pm-note">Sale de lo que ya hiciste en la web: lecciones (20 %), tu mejor resultado en Practicar (20 %), TPs con al menos una variante bien (30 %) y preguntas de finales del tema (30 %), pesado por cuánto aparece cada unidad en los finales. <b>No predice la nota</b>: mide cuánto del material ya practicaste.</p>
+      <div class="pm-units">${units.map(({ u, r: x }) => `<a href="#u${u.n}" class="pm-u ${x >= meta ? 'ok' : x < 0.3 ? 'low' : ''}"><span>U${u.n}</span><i style="width:${Math.round(x * 100)}%"></i><em>${Math.round(x * 100)} %</em></a>`).join('')}</div>
+      <p class="pm-note" style="margin-top:8px">Ordenadas de la más floja a la más fuerte: si te sobra un rato, empezá por la de arriba.</p>${App.FINALES ? (() => { const b = finBest(); return `<div class="pm-fin"><span><b>Finales en modo examen:</b> ${b == null ? "todavía no hiciste ninguno" : `tu mejor resultado es <b class="num">${b}/60</b>`} · para el 64 % hacen falta <b class="num">39</b>. Es la mejor señal de cómo te iría el viernes.</span><a class="btn small" href="#finales">Finales</a></div>`; })() : ""}</div>
+      <details class="fold main-col plan-method" ${anyDone ? '' : 'open'}><summary>Cómo vas a estudiar (leelo una vez, son 3 minutos)</summary><div class="fold-b prose">${PL.metodo}</div></details>
+      <div class="sec-h"><h2>Día por día</h2><span class="eyebrow">tildá cada tarea · las de lecciones, Practicar y TPs se tildan solas</span></div><div class="plan-days main-col">`;
+    PL.days.forEach((d, i) => {
+      const p = dayProg(d);
+      h += `<details class="plan-day ${i === cur ? 'cur' : ''} ${p.done === p.tot ? 'full' : ''}" ${i === cur ? 'open' : ''} data-d="${i}"><summary><span class="pd-date">${d.dia}${i === cur ? ' <span class="chip blue">hoy</span>' : ''}</span><span class="pd-t">${d.titulo}</span><span class="chip pd-prog ${p.idone === p.itot ? 'ok' : ''}">${p.idone}/${p.itot} clave</span></summary><div class="pd-b"><p class="pd-goal"><b>Objetivo:</b> ${d.meta}${d.horas ? ` <span class="chip">${d.horas}</span>` : ''}</p>`;
+      d.blocks.forEach((b) => {
+        h += `<div class="pblock"><div class="pb-h"><span class="pb-time num">${b.hora || ''}</span><h4>${b.t}</h4></div>${b.nota ? `<p class="pb-note">${b.nota}</p>` : ''}<ul class="ptasks">`;
+        b.tasks.forEach((t) => {
+          const done = taskDone(t);
+          h += `<li class="${done ? 'done' : ''}" data-t="${t.id}"><label><input type="checkbox" data-id="${t.id}" ${done ? 'checked' : ''}><span class="ptxt">${t.t}${t.imp ? ' <span class="chip blue">clave</span>' : ' <span class="chip">si te da el tiempo</span>'}</span></label>${(t.h || []).length ? `<span class="plinks">${t.h.map((x) => `<a href="#${x}" class="btn small">${hashLabel(x)}</a>`).join('')}</span>` : ''}</li>`;
+        });
+        h += '</ul></div>';
+      });
+      if (d.cierre) h += `<div class="note ok"><span class="lbl">antes de cortar</span>${d.cierre}</div>`;
+      h += '</div></details>';
+    });
+    h += `</div><div class="sec-h"><h2>Si vas atrasado</h2></div><div class="note warn main-col"><span class="lbl">qué recortar y qué no</span>${PL.triage}</div>
+      <div class="sec-h"><h2>El día del examen</h2></div><article class="card main-col"><div class="prose">${PL.examenDia}</div></article>`;
+    main().innerHTML = h;
+    renderMath(main());
+    $$('.ptasks input', main()).forEach((cb) => cb.addEventListener('change', () => {
+      Store.d.plan = Store.d.plan || {};
+      if (cb.checked) Store.d.plan[cb.dataset.id] = true; else delete Store.d.plan[cb.dataset.id];
+      Store.save();
+      const li = cb.closest('li'), t = PL.days.flatMap((d) => d.blocks.flatMap((b) => b.tasks)).find((x) => x.id === cb.dataset.id);
+      const done = taskDone(t); li.classList.toggle('done', done); cb.checked = done;
+      const det = cb.closest('.plan-day'), d = PL.days[+det.dataset.d], p = dayProg(d), chip = $('.pd-prog', det);
+      chip.textContent = `${p.idone}/${p.itot} clave`; chip.classList.toggle('ok', p.idone === p.itot); det.classList.toggle('full', p.done === p.tot);
+      if (done) toast('Tarea hecha');
+    }));
+  }
+
   /* ============================== modo scroll (feed tipo TikTok) ============================== */
   function feedSlides(units) {
     const S = [];
@@ -1227,6 +1632,11 @@
     else if (hsh === 'inicio') viewHome();
     else if (hsh === 'formulas') viewFormulas();
     else if (hsh === 'simulacro') viewSim();
+    else if (hsh === 'plan') viewPlan();
+    else if (hsh === 'finales') viewFinales();
+    else if (hsh === 'desarrollo') { viewDev(); active = 'finales'; }
+    else if ((m = hsh.match(/^final-(\w+)$/))) { viewFinalRun(m[1]); active = 'finales'; }
+    else if ((m = hsh.match(/^fin-u(\d+)$/)) && unitById(+m[1])) { viewFinTema(+m[1]); active = 'finales'; }
     else if ((m = hsh.match(/^u(\d+)$/)) && unitById(+m[1])) viewUnit(unitById(+m[1]));
     else if ((m = hsh.match(/^u(\d+)-l(\d+)$/)) && unitById(+m[1])) { viewLesson(unitById(+m[1]), +m[2] - 1); active = 'u' + m[1]; }
     else if ((m = hsh.match(/^u(\d+)-quiz$/)) && unitById(+m[1])) viewQuiz(unitById(+m[1]));
@@ -1235,7 +1645,7 @@
     else { viewHome(); active = 'inicio'; }
     Store.d.last = hsh; Store.save();
     sideNav(active);
-    const bk = isFeed ? 'feed' : ['inicio', 'formulas', 'simulacro'].includes(hsh) ? hsh : '';
+    const bk = isFeed ? 'feed' : ['inicio', 'formulas', 'simulacro', 'plan'].includes(hsh) ? hsh : /^(finales|desarrollo|final-|fin-u)/.test(hsh) ? 'finales' : '';
     $$('.bnav [data-b]').forEach((a) => { const on = a.dataset.b === bk; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     const bu = $('#bnavUnits'); if (bu) bu.classList.toggle('on', !bk && hsh !== 'inicio');
     if (!isFeed) window.scrollTo(0, 0);
@@ -1275,9 +1685,9 @@
     const bu = $('#bnavUnits'); if (bu) bu.addEventListener('click', () => $('#side').classList.add('open'));
     timer();
     window.addEventListener('hashchange', route);
-    // en el celular, abrir directo en el modo scroll
+    // en el celular, abrir directo en el plan de estudio
     const phone = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
-    if (phone && (!location.hash || location.hash === '#' || location.hash === '#inicio')) { try { history.replaceState(null, '', '#feed'); } catch (e) { /* sigue sin hash */ } }
+    if (phone && (!location.hash || location.hash === '#' || location.hash === '#inicio')) { try { history.replaceState(null, '', '#plan'); } catch (e) { /* sigue sin hash */ } }
     route();
   };
 })();
