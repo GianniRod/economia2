@@ -1102,7 +1102,7 @@
     const last = Store.d.last && Store.d.last !== 'inicio' ? Store.d.last : '';
     let h = `<div class="home-hero"><span class="eyebrow">Universidad Torcuato Di Tella · Economía II</span><h1>Economía II</h1>
       <p>Toda la teoría de los capítulos 1 a 7, 10 y 11, con gráficos que podés mover, preguntas rápidas y cada ejercicio de los TP explicado como lo resuelve el profe. Después, 5 variantes de cada ejercicio para hacer en papel.</p>
-      <div class="row" style="margin-top:16px"><a class="btn primary" href="#plan">Plan de 7 días</a><a class="btn" href="#feed">Aprender scrolleando</a>${last && !/^feed/.test(last) ? `<a class="btn" href="#${last}">Seguir donde quedé</a>` : `<a class="btn" href="#u1-l1">Empezar por la Unidad 1</a>`}<a class="btn" href="#simulacro">Hacer un simulacro</a></div></div>
+      <div class="row" style="margin-top:16px">${App.planOk && App.planOk() ? '<a class="btn primary" href="#plan">Plan de 7 días</a><a class="btn" href="#feed">Aprender scrolleando</a>' : '<a class="btn primary" href="#feed">Aprender scrolleando</a><a class="btn" href="#finales">Finales anteriores</a>'}${last && !/^feed/.test(last) ? `<a class="btn" href="#${last}">Seguir donde quedé</a>` : `<a class="btn" href="#u1-l1">Empezar por la Unidad 1</a>`}<a class="btn" href="#simulacro">Hacer un simulacro</a></div></div>
 ${App.planToday ? App.planToday() : ''}
       <div class="sec-h"><h2>Cómo estudiar con esta web</h2></div>
       <div class="steps">
@@ -1483,8 +1483,11 @@ ${App.planToday ? App.planToday() : ''}
     App.UNITS.forEach((u) => { const k = W[u.n] || 1; s += k * unitReady(u); w += k; });
     return w ? s / w : 0;
   }
+  /* el plan es personal: App.userHash lo pone sync.js al iniciar sesión (huella del email) */
+  try { App.userHash = localStorage.getItem('eco2-uh') || null; } catch (e) { App.userHash = null; }
+  App.planOk = function () { const PL = App.PLAN; if (!PL) return false; return !PL.soloPara || App.userHash === PL.soloPara; };
   App.planToday = function () {
-    if (!App.PLAN) return '';
+    if (!App.PLAN || !App.planOk()) return '';
     const i = planDayIndex(), d = App.PLAN.days[i], p = dayProg(d), r = readiness(), dl = daysToExam();
     return `<a class="plan-today" href="#plan"><div><span class="eyebrow">${dl > 0 ? `Faltan ${dl} día${dl > 1 ? 's' : ''} para el examen` : dl === 0 ? 'Hoy es el examen' : 'Plan de 7 días'} · ${d.dia}</span><h3>Hoy: ${d.titulo}</h3><p>${p.idone}/${p.itot} tareas clave hechas · preparación estimada ${Math.round(r * 100)} % (meta ${Math.round(App.PLAN.meta * 100)} %)</p></div><span class="btn primary">Ver el plan de hoy</span></a>`;
   };
@@ -1492,6 +1495,10 @@ ${App.planToday ? App.planToday() : ''}
   function viewPlan() {
     const PL = App.PLAN;
     if (!PL) return viewHome();
+    if (!App.planOk()) {
+      main().innerHTML = `<div class="page-h"><span class="eyebrow">Plan personal</span><h1>Este plan es privado</h1><p>El plan de estudio es de una sola persona. Si es tuyo, tocá «Entrar con Google» arriba con tu cuenta y aparece acá.</p><div class="row"><a class="btn primary" href="#finales">Ir a Finales</a><a class="btn" href="#inicio">Inicio</a></div></div>`;
+      return;
+    }
     Store.d.plan = Store.d.plan || {};
     const cur = planDayIndex(), dl = daysToExam(), r = readiness(), meta = PL.meta;
     const anyDone = Object.keys(Store.d.plan).length > 0;
@@ -1628,6 +1635,7 @@ ${App.planToday ? App.planToday() : ''}
     let m, active = hsh;
     const isFeed = /^feed(-u\d+)?$/.test(hsh);
     document.body.classList.toggle('feed-on', isFeed);
+    document.body.classList.toggle('plan-off', !App.planOk());
     if (isFeed) { m = hsh.match(/^feed-u(\d+)$/); viewFeed(m && unitById(+m[1]) ? +m[1] : null); }
     else if (hsh === 'inicio') viewHome();
     else if (hsh === 'formulas') viewFormulas();
@@ -1687,7 +1695,7 @@ ${App.planToday ? App.planToday() : ''}
     window.addEventListener('hashchange', route);
     // en el celular, abrir directo en el plan de estudio
     const phone = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
-    if (phone && (!location.hash || location.hash === '#' || location.hash === '#inicio')) { try { history.replaceState(null, '', '#plan'); } catch (e) { /* sigue sin hash */ } }
+    if (phone && (!location.hash || location.hash === '#' || location.hash === '#inicio')) { try { history.replaceState(null, '', App.planOk() ? '#plan' : '#feed'); } catch (e) { /* sigue sin hash */ } }
     route();
   };
 })();

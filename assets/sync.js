@@ -118,8 +118,24 @@
     }
   });
 
+  // huella del email para saber si a esta cuenta le corresponde el plan personal (no se guarda el email)
+  async function setUserHash(u) {
+    let h = null;
+    try {
+      if (u && u.email && window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u.email.trim().toLowerCase()));
+        h = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (e) { h = null; }
+    const changed = App.userHash !== h;
+    App.userHash = h;
+    try { if (h) localStorage.setItem('eco2-uh', h); else localStorage.removeItem('eco2-uh'); } catch (e) { /* sin almacenamiento */ }
+    if (changed) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  }
+
   auth.onAuthStateChanged((u) => {
     user = u; ready = false; paint();
+    setUserHash(u);
     if (u) pull();
   });
   paint();

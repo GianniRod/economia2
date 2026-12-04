@@ -8,6 +8,8 @@
   const task = (id, t, h, imp, manual) => ({ id, t, h: h || [], imp: imp !== false, manual: !!manual });
 
   App.PLAN = {
+    // plan personal: sólo se muestra a quien inicia sesión con esta cuenta (huella SHA-256 del email en minúsculas, no el email)
+    soloPara: 'af6e786b2c44131ab27602845cc330f4772f49e3ff63b8ab4a9081410a5d9118',
     examen: '2026-12-11',
     examenTxt: 'viernes 11 de diciembre',
     meta: 0.64,

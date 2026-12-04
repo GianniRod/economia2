@@ -628,3 +628,6 @@ body.feed-on { overflow: hidden; }
 }
 
 .fin-grid .card + .card, .fin-acts .card + .card { margin-top: 0; }
+
+/* plan personal: oculto para quien no inició sesión con la cuenta dueña del plan */
+.plan-off a[href="#plan"] { display: none !important; }
